@@ -36,34 +36,46 @@ summary{list-style:none;cursor:pointer;padding:14px}summary::-webkit-details-mar
 .more ul{margin:4px 0 12px;padding-left:18px}
 .empty{padding:28px 14px;text-align:center;color:var(--sub)}
 @media(min-width:760px){summary{display:grid;grid-template-columns:1.15fr 1.4fr;gap:20px;align-items:center}.dates{margin:0}}
+.act{display:flex;gap:8px}.act .primary{width:auto}
+dialog{width:min(440px,calc(100vw - 24px));border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:20px}dialog::backdrop{background:#0009}
+dialog form{margin:0;max-width:none}dialog h2{margin:0}dialog input,dialog textarea{width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:11px 14px;height:auto}
+dialog ol{margin:0;padding-left:20px;font-size:.92rem}dialog a{color:var(--sea)}.err{color:var(--late);font-size:.92rem}.row2{display:grid;grid-template-columns:1fr 2fr;gap:8px}.del{color:var(--late)}
 </style></head><body><main>
 <form id="lock" hidden><h1>선적 현황</h1><p class="sub" id="msg">비밀번호를 입력하면 이 기기에서 풀어서 보여줍니다.</p>
 <label>비밀번호<input type="password" id="pw" autocomplete="current-password" required></label>
 <label class="sub"><input type="checkbox" id="keep"> 이 기기에 저장 (본인 휴대폰에서만)</label>
 <button class="primary" id="open">열기</button><a class="sub" href="?demo=1">예시 화면 보기</a></form>
-<div id="app" hidden><header><div><h1>선적 현황</h1><p class="sub" id="run"></p></div><button id="csv">CSV</button></header>
+<div id="app" hidden><header><div><h1>선적 현황</h1><p class="sub" id="run"></p></div><div class="act"><button id="csv">CSV</button><button class="primary" id="add">BL 추가</button></div></header>
 <p class="note" id="note" hidden></p><div class="tabs" id="tabs"></div>
 <input type="search" id="q" placeholder="BL, 업체, PO, 선박 검색" aria-label="검색">
 <section id="chg"><h2>최근 7일 변동</h2><ul class="panel chg" id="chgs"></ul></section>
 <h2 id="lt">전체 목록</h2><div class="panel" id="list"></div>
 <p class="sub" style="margin-top:12px">ATA는 도착항에서 컨테이너가 처음 양하된 날짜입니다.</p></div>
-</main><script>
+</main>
+<dialog id="dAdd"><form id="fAdd"><h2>BL 추가</h2>
+<label>BL 번호 (여러 개는 줄바꿈)<textarea id="nbl" rows="4" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="SSL…" required></textarea></label>
+<label>업체 또는 메모 (선택)<input id="nv" maxlength="60"></label><p class="err" id="eAdd" role="alert" hidden></p>
+<div class="row2"><button type="button" data-close>취소</button><button class="primary" id="bAdd">추가</button></div></form></dialog>
+<dialog id="dTok"><form id="fTok"><h2>이 휴대폰을 저장소에 연결</h2><p class="sub">처음 한 번만 필요합니다. 이 저장소만 수정할 수 있는 GitHub 토큰을 만들어 붙여넣으세요.</p>
+<ol><li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub 토큰 만들기</a>를 엽니다.</li><li>Repository access: <b>Only select repositories</b> → <b>bl-auto-check</b></li><li>Permissions: <b>Contents</b> → <b>Read and write</b></li><li>만들어진 토큰을 아래에 붙여넣습니다.</li></ol>
+<label>토큰<input type="password" id="tok" autocomplete="off" placeholder="github_pat_…" required></label><p class="err" id="eTok" role="alert" hidden></p>
+<div class="row2"><button type="button" data-close>취소</button><button class="primary" id="bTok">연결</button></div></form></dialog><script>
 const $=i=>document.getElementById(i),esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt()+";");
-const demo=new URLSearchParams(location.search).has("demo");let D,tab="all";
+const demo=new URLSearchParams(location.search).has("demo");let D,PW,L={rows:{}},tab="all";
 const today=new Date(Date.now()+9*36e5).toISOString().slice(0,10);
 const gap=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5),day=d=>d?d.slice(2).replaceAll("-","."):"미정";
 const eta=r=>r.eta||r.sheet_eta,etd=r=>r.etd||r.sheet_etd;
 const st=r=>r.ata?"done":eta(r)&&eta(r)<today?"over":"go";
-const label=r=>r.error||!r.checked?["조회 안 됨","warn"]:r.ata?["도착","early"]:st(r)=="over"?["ETA 지남","warn"]:etd(r)&&etd(r)<=today?["운송 중",""]:["출항 전",""];
+const label=r=>r.pending?["조회 대기",""]:r.error||!r.checked?["조회 안 됨","warn"]:r.ata?["도착","early"]:st(r)=="over"?["ETA 지남","warn"]:etd(r)&&etd(r)<=today?["운송 중",""]:["출항 전",""];
 function delta(h){if(h.field=="ata")return["도착","early"];if(!h.from)return["새 일정",""];const n=gap(h.from,h.to);return n>0?[n+"일 늦어짐","late"]:[-n+"일 당겨짐","early"]}
 const line=h=>`${h.field.toUpperCase()} ${h.from?day(h.from)+" → ":""}${day(h.to)}`;
 const recent=()=>D.rows.flatMap(r=>(r.history||[]).filter(h=>gap(h.at.slice(0,10),D.run.slice(0,10))<7).map(h=>({r,h})));
 function render(){const q=$("q").value.trim().toLowerCase(),changed=new Set(recent().map(x=>x.r.bl));
 const f={all:()=>1,go:r=>st(r)!="done",chg:r=>changed.has(r.bl),done:r=>st(r)=="done"},names={all:"전체",go:"운송·예정",chg:"변동",done:"도착"};
 $("tabs").innerHTML=Object.keys(f).map(k=>`<button data-k="${k}" aria-pressed="${k==tab}"><b>${D.rows.filter(f[k]).length}</b>${names[k]}</button>`).join("");
-$("run").textContent=(demo?"예시 데이터 · ":"")+"마지막 조회 "+D.run;
-const bad=D.rows.filter(r=>r.error).length,old=gap(D.run.slice(0,10),today);
-const n=[D.blocked&&"조회가 중단됐습니다: "+D.blocked,bad&&`${bad}건은 조회에 실패해 이전 값을 보여줍니다.`,old>8&&`${old}일째 갱신되지 않았습니다. PC를 확인해 주세요.`].filter(Boolean);
+$("run").textContent=(demo?"예시 데이터 · ":"")+(D.run?"마지막 조회 "+D.run:"아직 조회 전");
+const bad=D.rows.filter(r=>r.error).length,old=D.run?gap(D.run.slice(0,10),today):0,wait=D.rows.filter(r=>r.pending),stuck=wait.some(r=>Date.now()-Date.parse(r.at)>36e5);
+const n=[D.blocked&&"조회가 중단됐습니다: "+D.blocked,bad&&`${bad}건은 조회에 실패해 이전 값을 보여줍니다.`,old>8&&`${old}일째 갱신되지 않았습니다. PC를 확인해 주세요.`,wait.length&&(stuck?`${wait.length}건이 1시간 넘게 대기 중입니다. 조회용 PC가 켜져 있는지 확인해 주세요.`:`${wait.length}건 조회 대기 중. PC가 켜져 있으면 보통 10~15분 안에 표시됩니다.`)].filter(Boolean);
 $("note").hidden=!n.length;$("note").textContent=n.join(" ");
 const rc=recent().sort((a,b)=>(b.h.from?Math.abs(gap(b.h.from,b.h.to)):0)-(a.h.from?Math.abs(gap(a.h.from,a.h.to)):0));
 $("chg").hidden=tab!="all"||!!q;$("chgs").innerHTML=rc.map(({r,h})=>{const[t,c]=delta(h);return`<li><div><span class="bl">${esc(r.bl)}</span> <span class="sub">${esc(r.vendor)}</span><br>${line(h)}</div><span class="tag ${c}">${t}</span></li>`}).join("")||'<li class="sub">변동이 없습니다.</li>';
@@ -71,16 +83,36 @@ $("lt").textContent=names[tab]+" 목록";
 const rows=D.rows.filter(f[tab]).filter(r=>!q||[r.bl,r.vendor,r.po,r.item,r.vessel,r.site].join(" ").toLowerCase().includes(q)).sort((a,b)=>(st(a)=="done")-(st(b)=="done")||(eta(a)||"9").localeCompare(eta(b)||"9"));
 $("list").innerHTML=rows.map(r=>{const[t,c]=label(r),H=r.history||[],prev=k=>{const h=H.filter(h=>h.field==k&&h.from).at(-1);return h?`<s>${day(h.from)}</s>`:""},src=k=>!r[k]&&r["sheet_"+k]?'<span>엑셀 값</span>':"";
 const info=[["업체",r.vendor],["입고처",r.site],["품목",r.item],["PO",r.po],["구간",[r.pol,r.pot,r.pod].filter(Boolean).join(" → ")],["선박",r.vessel],["컨테이너",r.boxes?`${r.boxes}개 중 ${r.landed}개 양하`:""],["마지막 조회",r.checked],["오류",r.error],["확인",(r.warnings||[]).join(", ")]].filter(x=>x[1]);
-return`<details><summary><div><div class="top"><span class="bl">${esc(r.bl)}</span><span class="tag ${c}">${t}</span></div><p class="sub">${esc([r.vendor,r.pod].filter(Boolean).join(" · "))}</p></div><div class="dates"><div><span>ETD</span>${day(etd(r))}${prev("etd")}${src("etd")}</div><div><span>ETA</span>${day(eta(r))}${prev("eta")}${src("eta")}</div><div><span>ATA</span>${r.ata?day(r.ata):"-"}</div></div></summary><div class="more"><dl>${info.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>${H.length?`<b>변동 이력</b><ul>${[...H].reverse().map(h=>`<li>${esc(h.at.slice(0,10))} · ${line(h)} (${delta(h)[0]}${h.src=="sheet"?", 엑셀 대비":""})</li>`).join("")}</ul>`:""}${(r.events||[]).length?`<b>이동 기록</b><ul>${[...r.events].reverse().map(e=>`<li>${day(e.date)} · ${esc(e.place)} · ${esc(e.text||e.code)} <span class="sub">${esc(e.box)}</span></li>`).join("")}</ul>`:""}</div></details>`}).join("")||'<p class="empty">해당하는 선적이 없습니다.</p>'}
+return`<details><summary><div><div class="top"><span class="bl">${esc(r.bl)}</span><span class="tag ${c}">${t}</span></div><p class="sub">${esc([r.vendor,r.pod].filter(Boolean).join(" · "))}</p></div><div class="dates"><div><span>ETD</span>${day(etd(r))}${prev("etd")}${src("etd")}</div><div><span>ETA</span>${day(eta(r))}${prev("eta")}${src("eta")}</div><div><span>ATA</span>${r.ata?day(r.ata):"-"}</div></div></summary><div class="more"><dl>${info.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>${H.length?`<b>변동 이력</b><ul>${[...H].reverse().map(h=>`<li>${esc(h.at.slice(0,10))} · ${line(h)} (${delta(h)[0]}${h.src=="sheet"?", 엑셀 대비":""})</li>`).join("")}</ul>`:""}${(r.events||[]).length?`<b>이동 기록</b><ul>${[...r.events].reverse().map(e=>`<li>${day(e.date)} · ${esc(e.place)} · ${esc(e.text||e.code)} <span class="sub">${esc(e.box)}</span></li>`).join("")}</ul>`:""}${L.rows[r.bl]?`<button class="del" data-del="${esc(r.bl)}">목록에서 삭제</button>`:""}</div></details>`}).join("")||`<p class="empty">${D.rows.length?"해당하는 선적이 없습니다.":"BL 추가를 눌러 첫 BL을 등록하세요."}</p>`}
 $("tabs").onclick=e=>{const b=e.target.closest("button");if(b){tab=b.dataset.k;render()}};$("q").oninput=()=>render();
 $("csv").onclick=()=>{const cell=v=>{v=String(v??"");if(/^[=+\-@]/.test(v))v="'"+v;return'"'+v.replaceAll('"','""')+'"'};
 const t=[["BL","업체","PO","ETD","ETA","ATA","상태","변동사항","마지막 조회"],...D.rows.map(r=>[r.bl,r.vendor,r.po,etd(r),eta(r),r.ata,label(r)[0],(r.history||[]).map(h=>`${h.at.slice(0,10)} ${line(h)}`).join(" / "),r.checked])].map(x=>x.map(cell).join(",")).join("\r\n");
-const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+t],{type:"text/csv"}));a.download="bl_status_"+D.run.slice(0,10)+".csv";a.click()};
+const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+t],{type:"text/csv"}));a.download="bl_status_"+(D.run||today).slice(0,10)+".csv";a.click()};
 const show=()=>{$("lock").hidden=true;$("app").hidden=false;render()},store=(k,v)=>{try{return v===undefined?localStorage.getItem(k):v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{return null}};
-async function unlock(pw){const r=await fetch("data.enc.json?"+Date.now(),{cache:"no-store"});if(r.status==404)throw Error("아직 조회 데이터가 없습니다. PC에서 첫 조회를 실행해 주세요.");if(!r.ok)throw Error("데이터를 불러오지 못했습니다.");
-const x=await r.json(),b=s=>Uint8Array.from(atob(s),c=>c.charCodeAt()),k0=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);
-const k=await crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt:b(x.salt),iterations:x.rounds},k0,{name:"AES-GCM",length:256},false,["decrypt"]);
-let p;try{p=await crypto.subtle.decrypt({name:"AES-GCM",iv:b(x.iv)},k,b(x.data))}catch{store("bl-pw",null);throw Error("비밀번호가 맞지 않습니다.")}D=JSON.parse(new TextDecoder().decode(p));show()}
+const REPO="https://api.github.com/repos/MJ-best/bl-auto-check/contents/docs/bls.enc.json",b64=u=>{let s="";for(const c of u)s+=String.fromCharCode(c);return btoa(s)},un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt());
+async function key(pw,salt,rounds,use){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);return crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt,iterations:rounds},k,{name:"AES-GCM",length:256},false,[use])}
+async function dec(x,pw){const k=await key(pw,un(x.salt),x.rounds,"decrypt");let p;try{p=await crypto.subtle.decrypt({name:"AES-GCM",iv:un(x.iv)},k,un(x.data))}catch{throw Object.assign(Error("비밀번호가 맞지 않습니다."),{pw:1})}return JSON.parse(new TextDecoder().decode(p))}
+async function enc(o,pw){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),k=await key(pw,salt,600000,"encrypt");return{v:1,rounds:600000,salt:b64(salt),iv:b64(iv),data:b64(new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},k,new TextEncoder().encode(JSON.stringify(o)))))}}
+async function page(f){const r=await fetch(f+"?"+Date.now(),{cache:"no-store"});if(r.status==404)return null;if(!r.ok)throw Error("데이터를 불러오지 못했습니다.");return r.json()}
+const TK=()=>store("bl-token"),hdr=t=>({Accept:"application/vnd.github+json",...(t&&{Authorization:"Bearer "+t})});
+// 목록은 GitHub에서 바로 읽는다 (Pages는 반영이 1~2분 늦다)
+async function remote(){const r=await fetch(REPO+"?ref=main&t="+Date.now(),{headers:hdr(TK()),cache:"no-store"});if(r.status==404)return{};if(r.status==401)throw Object.assign(Error("토큰이 만료됐거나 잘못됐습니다."),{tok:1});if(!r.ok)throw Error("GitHub에서 목록을 읽지 못했습니다. ("+r.status+")");const j=await r.json();return{sha:j.sha,box:JSON.parse(atob(j.content.replace(/\s/g,"")))}}
+function join(d){const rows=(d.rows||[]).filter(r=>!r.pending&&(!r.web||L.rows[r.bl])),have=new Set(rows.map(r=>r.bl));for(const[bl,r]of Object.entries(L.rows))if(!have.has(bl))rows.push({bl,vendor:r.vendor,at:r.at,pending:true,history:[]});D={...d,rows}}
+async function unlock(pw){const[d,l]=await Promise.all([page("data.enc.json"),remote().then(x=>x.box||null).catch(()=>page("bls.enc.json"))]);
+try{const nd=d?await dec(d,pw):{run:null,rows:[]};L=l?await dec(l,pw):{rows:{}};if(!d&&!l&&pw.length<12)throw Error("PC 설치 때 나온 비밀번호를 입력해 주세요.");PW=pw;join(nd);show()}catch(e){if(e.pw)store("bl-pw",null);throw e}}
+async function save(change){if(demo){change(L.rows);join(D);return render()}
+for(let n=0;;n++){const cur=await remote(),list=cur.box?await dec(cur.box,PW):{rows:{}};change(list.rows);const body={message:"BL 목록 변경",branch:"main",content:btoa(JSON.stringify(await enc(list,PW)))};if(cur.sha)body.sha=cur.sha;
+const r=await fetch(REPO,{method:"PUT",headers:hdr(TK()),body:JSON.stringify(body)});if((r.status==409||r.status==422)&&n<2)continue;if([401,403,404].includes(r.status))throw Object.assign(Error("토큰에 이 저장소의 쓰기 권한이 없습니다. Contents를 Read and write로 해 주세요."),{tok:1});if(!r.ok)throw Error("저장하지 못했습니다. ("+r.status+")");L=list;join(D);return render()}}
+const say=(id,m)=>{$(id).hidden=!m;$(id).textContent=m||""};let todo;
+async function run(change,done){if(!demo&&!TK()){todo=[change,done];say("eTok");$("dTok").showModal();return}try{await save(change);done&&done()}catch(e){if(e.tok){store("bl-token",null);todo=[change,done];say("eTok",e.message);if(!$("dTok").open)$("dTok").showModal()}else throw e}}
+$("add").onclick=()=>{say("eAdd");$("dAdd").showModal()};document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>b.closest("dialog").close());
+$("fAdd").onsubmit=async e=>{e.preventDefault();const all=[...new Set($("nbl").value.toUpperCase().split(/[\s,;]+/).filter(Boolean))],bad=all.filter(b=>!/^SS[A-Z0-9]{5,22}$/.test(b)),dup=all.filter(b=>D.rows.some(r=>r.bl==b));
+if(bad.length)return say("eAdd","SS로 시작하는 Samudera BL만 추가할 수 있습니다: "+bad.join(", "));const add=all.filter(b=>!dup.includes(b));if(!add.length)return say("eAdd","이미 목록에 있습니다.");say("eAdd");
+const vendor=$("nv").value.trim(),at=new Date().toISOString();$("bAdd").disabled=true;$("bAdd").textContent="저장 중…";try{await run(rows=>add.forEach(b=>rows[b]={vendor,at}),()=>{$("dAdd").close();$("fAdd").reset()})}catch(x){say("eAdd",x.message)}$("bAdd").disabled=false;$("bAdd").textContent="추가"};
+$("fTok").onsubmit=async e=>{e.preventDefault();store("bl-token",$("tok").value.trim());if(!TK())return say("eTok","이 브라우저에 저장할 수 없습니다. 비공개 모드를 꺼 주세요.");$("bTok").disabled=true;say("eTok");const[c,d]=todo;try{await save(c);$("dTok").close();$("tok").value="";d&&d()}catch(x){if(x.tok)store("bl-token",null);say("eTok",x.message)}$("bTok").disabled=false};
+$("list").onclick=async e=>{const b=e.target.closest("[data-del]");if(!b)return;if(!b.dataset.sure){b.dataset.sure=1;b.textContent="한 번 더 누르면 삭제됩니다";return}b.disabled=true;try{await run(rows=>{delete rows[b.dataset.del]})}catch(x){b.textContent=x.message}b.disabled=false};
+// 대기 중인 BL이 있으면 1분마다 결과를 확인한다
+setInterval(async()=>{if(demo||!PW||document.hidden||!D.rows.some(r=>r.pending)||document.querySelector("dialog[open],details[open]"))return;try{const d=await page("data.enc.json");if(d){join(await dec(d,PW));render()}}catch{}},6e4);
 const fail=e=>{$("msg").textContent=navigator.onLine?e.message:"인터넷 연결을 확인해 주세요.";$("lock").hidden=false};
 $("lock").onsubmit=async e=>{e.preventDefault();$("open").disabled=true;$("open").textContent="여는 중…";try{const pw=$("pw").value.trim();await unlock(pw);if($("keep").checked)store("bl-pw",pw)}catch(x){fail(x)}$("open").disabled=false;$("open").textContent="열기"};
 function sample(){const d=n=>new Date(Date.parse(today)+n*864e5).toISOString().slice(0,10),run=today+" 08:30",o=d(-7)+" 08:30",R=(bl,v,a,b,c,h,x)=>({bl,vendor:v,po:"PO-"+bl.slice(-3),pol:"예시 선적항",pod:"예시 도착항",vessel:"SAMPLE VESSEL 001E",boxes:2,landed:c?2:0,etd:a,eta:b,ata:c,history:h,checked:run,events:c?[{date:c,place:"예시 도착항",text:"Discharged",box:"DEMO0000001"}]:[],...x});

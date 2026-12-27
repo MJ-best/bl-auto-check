@@ -4,15 +4,19 @@ import json
 import os
 import random
 import subprocess
+import sys
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+from cryptography.exceptions import InvalidTag
 
 from . import samudera, source, store
 
 ROOT = Path(__file__).resolve().parent.parent
 PRIVATE = Path(os.environ.get("BL_PRIVATE", ROOT / "private"))
 OUT = Path(os.environ.get("BL_OUT", ROOT / "docs" / "data.enc.json"))
+LIST = Path(os.environ.get("BL_LIST", ROOT / "docs" / "bls.enc.json"))
 KST = timezone(timedelta(hours=9))
 
 
@@ -32,7 +36,8 @@ def browser_get(page):
 
 
 def git(*a):
-    return subprocess.run(["git", "-C", str(ROOT), *a], capture_output=True, text=True)
+    return subprocess.run(["git", "-C", str(ROOT), *a], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
 def publish():
@@ -46,10 +51,12 @@ def publish():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--bl", help="한 건만 시험 조회하고 저장하지 않음")
-    ap.add_argument("--due", action="store_true", help="6일 안에 성공한 BL은 건너뜀 (매일 자동 실행용)")
+    ap.add_argument("--due", action="store_true", help="새 BL, 6일 지난 BL, 하루 지난 실패 건만 조회 (자동 실행용)")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--no-push", action="store_true")
     a = ap.parse_args()
+    if sys.stdout is None:  # 윈도우 자동 실행(pythonw)은 콘솔이 없다
+        sys.stdout = sys.stderr = open(PRIVATE / "run.log", "a", encoding="utf-8", buffering=1)
 
     from playwright.sync_api import Error, sync_playwright
 
@@ -62,23 +69,39 @@ def main():
         password = pw_file.read_text("utf-8").strip() if pw_file.exists() else ""
         if len(password) < 12:
             raise SystemExit("private/password.txt에 12자 이상 비밀번호가 필요합니다. 설치 스크립트를 먼저 실행하세요.")
+        if not a.no_push:
+            r = git("pull", "--rebase", "--autostash")
+            if r.returncode:
+                print("최신 BL 목록을 받지 못했습니다:", r.stderr.strip())
         rows = source.load(PRIVATE)
+        if LIST.exists():
+            try:
+                source.add_web(rows, store.decrypt(json.loads(LIST.read_text("utf-8")), password))
+            except InvalidTag:
+                raise SystemExit("대시보드에서 쓴 비밀번호가 이 PC의 private/password.txt와 다릅니다.")
+        if not rows:
+            if not a.due:
+                print("조회할 BL이 없습니다. 대시보드에서 BL을 추가해 주세요.")
+            return
         targets = {b: r for b, r in rows.items() if b.startswith("SS")}
-        print(f"BL {len(rows)}개 중 Samudera(SS) {len(targets)}개")
 
     now = datetime.now(KST).strftime("%Y-%m-%d %H:%M")
     out, blocked, n_err, asked = {}, None, 0, 0
-    fresh = (datetime.now(KST) - timedelta(days=6)).strftime("%Y-%m-%d %H:%M")
+    ago = lambda **k: (datetime.now(KST) - timedelta(**k)).strftime("%Y-%m-%d %H:%M")
+    fresh, retry = ago(days=6), ago(hours=20)
+    stop_file = PRIVATE / "blocked.txt"  # 차단되면 20시간 동안 자동 조회를 쉰다
+    if a.due and stop_file.exists() and stop_file.read_text("utf-8") > retry:
+        return
 
     def skip(bl):
         old = state.get(bl) or {}
         done = old.get("ata") and old.get("boxes") and old.get("landed") == old["boxes"]
-        recent = a.due and not old.get("error") and (old.get("checked") or "") > fresh
+        recent = a.due and (old.get("tried") or "") > (retry if old.get("error") else fresh)
         return bool(not a.bl and (done or recent))
 
     if all(skip(b) for b in targets) and a.due:
-        print(now, "조회할 BL이 없습니다.")
         return
+    print(f"[{now}] Samudera BL {len(targets)}개")
     with sync_playwright() as p:
         # 설치된 크롬을 평소처럼 창을 띄워 사용한다. 차단되면 우회하지 않는다.
         ctx = p.chromium.launch_persistent_context(
@@ -104,7 +127,7 @@ def main():
                 if a.bl:
                     print(json.dumps(found, ensure_ascii=False, indent=2))
                     continue
-                out[bl] = store.merge(old, info, found, now)
+                out[bl] = {**store.merge(old, info, found, now), "tried": now}
                 print(f"  {bl}  ETD {found['etd']}  ETA {found['eta']}  ATA {found['ata']}")
             except (samudera.LookupFailed, samudera.Blocked, Error) as e:
                 msg = str(e).splitlines()[0]
@@ -112,10 +135,14 @@ def main():
                 if isinstance(e, samudera.Blocked):
                     blocked = msg
                 print(f"  {bl}  실패: {msg}")
-                out[bl] = {**store.merge(old, info, None, now), "error": msg}
+                out[bl] = {**store.merge(old, info, None, now), "error": msg, "tried": now}
         ctx.close()
     if blocked:
         print("중단:", blocked)
+        if not a.bl:
+            stop_file.write_text(now, "utf-8")
+    else:
+        stop_file.unlink(missing_ok=True)
     if a.bl:
         raise SystemExit(1 if blocked or n_err else 0)
 

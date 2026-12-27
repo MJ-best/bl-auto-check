@@ -1,4 +1,4 @@
-"""조회할 BL 목록 읽기. private/ 안의 엑셀(읽기 전용) 또는 bls.csv."""
+"""private/ 안의 엑셀(읽기 전용)이나 bls.csv에서 BL 읽기. 없어도 된다 (대시보드에서 추가)."""
 import csv
 from datetime import date, datetime
 from pathlib import Path
@@ -75,4 +75,14 @@ def load(private: Path):
         return read_xlsx(books[0])
     if (private / "bls.csv").exists():
         return read_csv(private / "bls.csv")
-    raise SystemExit("private 폴더에 선적일정 엑셀이나 bls.csv를 넣어 주세요.")
+    return {}
+
+
+def add_web(rows, web):
+    """대시보드에서 추가한 BL을 합친다."""
+    for bl, r in (web.get("rows") or {}).items():
+        known = bl in rows
+        _add(rows, bl, vendor=r.get("vendor"))
+        if not known:
+            rows[bl]["web"] = True
+    return rows

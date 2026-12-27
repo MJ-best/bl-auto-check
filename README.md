@@ -11,21 +11,22 @@ Samudera BL의 ETD, ETA, ATA를 주 1회 자동 조회하고 변동 이력을 �
 Python 3.9 이상, Google Chrome, git(이 저장소에 push 가능한 로그인)이 필요합니다.
 
 1. 저장소를 홈 폴더 바로 아래에 받습니다. 맥에서는 `문서`나 `데스크탑` 안에 두면 자동 실행이 권한 문제로 막힐 수 있습니다.
-2. `private/` 폴더에 선적일정 엑셀 1개를 넣습니다. 엑셀은 읽기만 합니다. 엑셀 대신 아래 형식의 `private/bls.csv`도 됩니다.
-   ```
-   bl,vendor,item,po,site,etd,eta
-   ```
-3. 설치 스크립트를 실행합니다. 마지막에 대시보드 비밀번호가 나옵니다.
+2. 설치 스크립트를 실행합니다. 마지막에 대시보드 비밀번호가 나옵니다.
    - 맥: `bash scripts/setup_mac.sh`
    - 윈도우: `powershell -ExecutionPolicy Bypass -File scripts\setup_windows.ps1`
-4. 한 건을 시험한 뒤 전체를 조회합니다. 윈도우는 `.venv/bin/python` 대신 `.venv\Scripts\python`을 씁니다.
-   ```
-   .venv/bin/python -m bltrack --bl BL번호
-   .venv/bin/python -m bltrack
-   ```
-5. GitHub 저장소의 Settings → Pages에서 `main` 브랜치의 `/docs`를 선택합니다.
+3. GitHub 저장소의 Settings → Pages에서 `main` 브랜치의 `/docs`를 선택합니다.
 
-예시 화면은 대시보드 주소 뒤에 `?demo=1`을 붙이면 볼 수 있습니다.
+업데이트할 때는 `git pull` 후 설치 스크립트를 다시 실행합니다. 비밀번호는 그대로 유지됩니다.
+
+## BL 추가
+
+대시보드에서 **BL 추가**를 누릅니다. 처음 한 번은 이 저장소에만 쓰기 권한(Contents: Read and write)이 있는 GitHub fine-grained 토큰을 넣습니다.
+PC가 10분마다 새 BL을 확인해 조회하고 결과를 올립니다.
+
+`private/`에 선적일정 엑셀 1개나 `bls.csv`(`bl,vendor,item,po,site,etd,eta`)를 넣으면 그 BL도 함께 조회합니다. 이렇게 넣은 BL은 대시보드에서 삭제할 수 없습니다.
+
+직접 실행: `.venv/bin/python -m bltrack` (윈도우는 `.venv\Scripts\python`), 한 건 시험은 `--bl BL번호`.
+예시 화면은 대시보드 주소 뒤에 `?demo=1`을 붙입니다.
 
 ## 규칙
 
@@ -33,7 +34,7 @@ Python 3.9 이상, Google Chrome, git(이 저장소에 push 가능한 로그인)
 - **ATA**는 도착항에서 컨테이너가 처음 양하된 날짜입니다. 예정일을 ATA로 쓰지 않습니다.
 - 환적 건의 ETA는 연결 선박의 도착일입니다. 연결 선박이 정해지지 않았으면 엑셀 값을 보여줍니다.
 - 첫 조회는 엑셀 날짜와, 그다음부터는 직전 조회와 비교합니다.
-- 조회에 실패하면 이전 값을 지우지 않고 다음 날 다시 시도합니다.
+- 등록된 BL은 주 1회 조회합니다. 실패하면 이전 값을 지우지 않고 하루 뒤 다시 시도합니다.
 - 사이트가 자동 접속을 막으면 우회하지 않고 멈춥니다.
 - 모든 컨테이너가 양하된 BL은 더 조회하지 않습니다.
 
@@ -42,6 +43,8 @@ Python 3.9 이상, Google Chrome, git(이 저장소에 push 가능한 로그인)
 이 저장소는 공개입니다. 엑셀, 이력, 비밀번호는 `private/`에만 있고 git에서 제외됩니다.
 올라가는 데이터는 AES-256-GCM으로 암호화되지만 누구나 파일을 받을 수 있으니, 비밀번호를 짧게 바꾸지 마세요.
 공개 저장소이므로 GitHub Actions 셀프 호스티드 러너는 연결하지 마세요.
+
+대시보드의 GitHub 토큰은 그 휴대폰 브라우저에만 저장됩니다. 휴대폰을 잃어버리면 GitHub에서 토큰을 폐기하세요.
 
 ## 주의
 

@@ -31,6 +31,13 @@ def merge(old, info, found, now):
     return row
 
 
+def decrypt(box, password):
+    """비밀번호가 다르거나 파일이 변조됐으면 InvalidTag 예외."""
+    d = lambda k: base64.b64decode(box[k])
+    key = PBKDF2HMAC(SHA256(), 32, d("salt"), ROUNDS).derive(password.encode())
+    return json.loads(AESGCM(key).decrypt(d("iv"), d("data"), None))
+
+
 def encrypt(obj, password):
     salt, iv = os.urandom(16), os.urandom(12)
     key = PBKDF2HMAC(SHA256(), 32, salt, ROUNDS).derive(password.encode())

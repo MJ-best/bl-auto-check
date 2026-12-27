@@ -70,6 +70,13 @@ class T(unittest.TestCase):
         self.assertEqual((c["eta"], len(c["history"])), ("2026-12-25", 2))
         self.assertEqual(store.merge(b, {}, None, "t3")["eta"], "2026-12-25")
 
+    def test_web_list(self):
+        box = store.encrypt({"rows": {"SS9": {"vendor": "V"}, "SS1": {"vendor": ""}}}, "pw")
+        rows = source.add_web({"SS1": {"bl": "SS1", "vendor": "X"}}, store.decrypt(box, "pw"))
+        self.assertEqual((rows["SS9"]["web"], rows["SS9"]["vendor"], rows["SS1"].get("web")), (True, "V", None))
+        with self.assertRaises(Exception):
+            store.decrypt(box, "other")
+
     def test_excel(self):
         wb = openpyxl.Workbook()
         ws = wb.active

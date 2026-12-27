@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="선적 현황"><title>선적 현황</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f5f6;--card:#fff;--ink:#14232b;--sub:#5a6b74;--line:#dbe2e6;--sea:#0b6477;--late:#b3341f;--lateb:#fbeae6;--early:#1c6b45;--earlyb:#e5f3ea;--warn:#7d5700;--warnb:#fbf0d4}
+@media(prefers-color-scheme:dark){:root{--bg:#0f191e;--card:#18252b;--ink:#e8eef1;--sub:#9db0b9;--line:#2b3b43;--sea:#6fc3d6;--late:#ff9c88;--lateb:#40211b;--early:#86d6a8;--earlyb:#173526;--warn:#f0c969;--warnb:#3a2f14}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;font-variant-numeric:tabular-nums;word-break:keep-all}
+main{max-width:1000px;margin:auto;padding:max(20px,env(safe-area-inset-top)) 16px 48px}
+h1{font-size:1.45rem;margin:0}h2{font-size:1.05rem;margin:28px 0 10px}p{margin:0}
+.sub{color:var(--sub);font-size:.875rem}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:16px}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:0 14px;cursor:pointer}
+:focus-visible{outline:2px solid var(--sea);outline-offset:2px}
+.primary{background:#0b6477;border-color:#0b6477;color:#fff;width:100%}
+input[type=search],input[type=password]{width:100%;height:46px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:0 14px}
+form{max-width:380px;margin:12vh auto 0;display:grid;gap:14px}
+.note{padding:12px 14px;border-radius:8px;background:var(--warnb);color:var(--warn);margin-bottom:14px;font-size:.93rem}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card);margin-bottom:10px}
+.tabs button{border:0;border-radius:0;border-left:1px solid var(--line);padding:10px 2px;font-size:.82rem;color:var(--sub);background:none}
+.tabs button:first-child{border-left:0}.tabs b{display:block;font-size:1.4rem;line-height:1.2;color:var(--ink)}
+.tabs [aria-pressed=true]{background:var(--sea);color:var(--card)}.tabs [aria-pressed=true] b{color:var(--card)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;list-style:none;margin:0;padding:0}
+.chg li{padding:11px 14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:10px;align-items:center}.chg li:first-child{border:0}
+.tag{font-size:.8rem;border-radius:5px;padding:2px 7px;white-space:nowrap;font-weight:600;background:var(--bg);color:var(--sub)}
+.late{background:var(--lateb);color:var(--late)}.early{background:var(--earlyb);color:var(--early)}.warn{background:var(--warnb);color:var(--warn)}
+details{border-top:1px solid var(--line)}details:first-child{border:0}
+summary{list-style:none;cursor:pointer;padding:14px}summary::-webkit-details-marker{display:none}
+.top{display:flex;justify-content:space-between;gap:8px;align-items:center}.bl{font-weight:700;overflow-wrap:anywhere}
+.dates{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.dates span{display:block;font-size:.78rem;color:var(--sub)}
+.dates s{display:block;font-size:.8rem;color:var(--sub)}
+.more{padding:0 14px 16px;font-size:.92rem}.more dl{display:grid;grid-template-columns:5.5em 1fr;gap:4px 8px;margin:0 0 12px}.more dt{color:var(--sub)}.more dd{margin:0;overflow-wrap:anywhere}
+.more ul{margin:4px 0 12px;padding-left:18px}
+.empty{padding:28px 14px;text-align:center;color:var(--sub)}
+@media(min-width:760px){summary{display:grid;grid-template-columns:1.15fr 1.4fr;gap:20px;align-items:center}.dates{margin:0}}
+</style></head><body><main>
+<form id="lock" hidden><h1>선적 현황</h1><p class="sub" id="msg">비밀번호를 입력하면 이 기기에서 풀어서 보여줍니다.</p>
+<label>비밀번호<input type="password" id="pw" autocomplete="current-password" required></label>
+<label class="sub"><input type="checkbox" id="keep"> 이 기기에 저장 (본인 휴대폰에서만)</label>
+<button class="primary" id="open">열기</button><a class="sub" href="?demo=1">예시 화면 보기</a></form>
+<div id="app" hidden><header><div><h1>선적 현황</h1><p class="sub" id="run"></p></div><button id="csv">CSV</button></header>
+<p class="note" id="note" hidden></p><div class="tabs" id="tabs"></div>
+<input type="search" id="q" placeholder="BL, 업체, PO, 선박 검색" aria-label="검색">
+<section id="chg"><h2>최근 7일 변동</h2><ul class="panel chg" id="chgs"></ul></section>
+<h2 id="lt">전체 목록</h2><div class="panel" id="list"></div>
+<p class="sub" style="margin-top:12px">ATA는 도착항에서 컨테이너가 처음 양하된 날짜입니다.</p></div>
+</main><script>
+const $=i=>document.getElementById(i),esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt()+";");
+const demo=new URLSearchParams(location.search).has("demo");let D,tab="all";
+const today=new Date(Date.now()+9*36e5).toISOString().slice(0,10);
+const gap=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5),day=d=>d?d.slice(2).replaceAll("-","."):"미정";
+const eta=r=>r.eta||r.sheet_eta,etd=r=>r.etd||r.sheet_etd;
+const st=r=>r.ata?"done":eta(r)&&eta(r)<today?"over":"go";
+const label=r=>r.error||!r.checked?["조회 안 됨","warn"]:r.ata?["도착","early"]:st(r)=="over"?["ETA 지남","warn"]:etd(r)&&etd(r)<=today?["운송 중",""]:["출항 전",""];
+function delta(h){if(h.field=="ata")return["도착","early"];if(!h.from)return["새 일정",""];const n=gap(h.from,h.to);return n>0?[n+"일 늦어짐","late"]:[-n+"일 당겨짐","early"]}
+const line=h=>`${h.field.toUpperCase()} ${h.from?day(h.from)+" → ":""}${day(h.to)}`;
+const recent=()=>D.rows.flatMap(r=>(r.history||[]).filter(h=>gap(h.at.slice(0,10),D.run.slice(0,10))<7).map(h=>({r,h})));
+function render(){const q=$("q").value.trim().toLowerCase(),changed=new Set(recent().map(x=>x.r.bl));
+const f={all:()=>1,go:r=>st(r)!="done",chg:r=>changed.has(r.bl),done:r=>st(r)=="done"},names={all:"전체",go:"운송·예정",chg:"변동",done:"도착"};
+$("tabs").innerHTML=Object.keys(f).map(k=>`<button data-k="${k}" aria-pressed="${k==tab}"><b>${D.rows.filter(f[k]).length}</b>${names[k]}</button>`).join("");
+$("run").textContent=(demo?"예시 데이터 · ":"")+"마지막 조회 "+D.run;
+const bad=D.rows.filter(r=>r.error).length,old=gap(D.run.slice(0,10),today);
+const n=[D.blocked&&"조회가 중단됐습니다: "+D.blocked,bad&&`${bad}건은 조회에 실패해 이전 값을 보여줍니다.`,old>8&&`${old}일째 갱신되지 않았습니다. PC를 확인해 주세요.`].filter(Boolean);
+$("note").hidden=!n.length;$("note").textContent=n.join(" ");
+const rc=recent().sort((a,b)=>(b.h.from?Math.abs(gap(b.h.from,b.h.to)):0)-(a.h.from?Math.abs(gap(a.h.from,a.h.to)):0));
+$("chg").hidden=tab!="all"||!!q;$("chgs").innerHTML=rc.map(({r,h})=>{const[t,c]=delta(h);return`<li><div><span class="bl">${esc(r.bl)}</span> <span class="sub">${esc(r.vendor)}</span><br>${line(h)}</div><span class="tag ${c}">${t}</span></li>`}).join("")||'<li class="sub">변동이 없습니다.</li>';
+$("lt").textContent=names[tab]+" 목록";
+const rows=D.rows.filter(f[tab]).filter(r=>!q||[r.bl,r.vendor,r.po,r.item,r.vessel,r.site].join(" ").toLowerCase().includes(q)).sort((a,b)=>(st(a)=="done")-(st(b)=="done")||(eta(a)||"9").localeCompare(eta(b)||"9"));
+$("list").innerHTML=rows.map(r=>{const[t,c]=label(r),H=r.history||[],prev=k=>{const h=H.filter(h=>h.field==k&&h.from).at(-1);return h?`<s>${day(h.from)}</s>`:""},src=k=>!r[k]&&r["sheet_"+k]?'<span>엑셀 값</span>':"";
+const info=[["업체",r.vendor],["입고처",r.site],["품목",r.item],["PO",r.po],["구간",[r.pol,r.pot,r.pod].filter(Boolean).join(" → ")],["선박",r.vessel],["컨테이너",r.boxes?`${r.boxes}개 중 ${r.landed}개 양하`:""],["마지막 조회",r.checked],["오류",r.error],["확인",(r.warnings||[]).join(", ")]].filter(x=>x[1]);
+return`<details><summary><div><div class="top"><span class="bl">${esc(r.bl)}</span><span class="tag ${c}">${t}</span></div><p class="sub">${esc([r.vendor,r.pod].filter(Boolean).join(" · "))}</p></div><div class="dates"><div><span>ETD</span>${day(etd(r))}${prev("etd")}${src("etd")}</div><div><span>ETA</span>${day(eta(r))}${prev("eta")}${src("eta")}</div><div><span>ATA</span>${r.ata?day(r.ata):"-"}</div></div></summary><div class="more"><dl>${info.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>${H.length?`<b>변동 이력</b><ul>${[...H].reverse().map(h=>`<li>${esc(h.at.slice(0,10))} · ${line(h)} (${delta(h)[0]}${h.src=="sheet"?", 엑셀 대비":""})</li>`).join("")}</ul>`:""}${(r.events||[]).length?`<b>이동 기록</b><ul>${[...r.events].reverse().map(e=>`<li>${day(e.date)} · ${esc(e.place)} · ${esc(e.text||e.code)} <span class="sub">${esc(e.box)}</span></li>`).join("")}</ul>`:""}</div></details>`}).join("")||'<p class="empty">해당하는 선적이 없습니다.</p>'}
+$("tabs").onclick=e=>{const b=e.target.closest("button");if(b){tab=b.dataset.k;render()}};$("q").oninput=()=>render();
+$("csv").onclick=()=>{const cell=v=>{v=String(v??"");if(/^[=+\-@]/.test(v))v="'"+v;return'"'+v.replaceAll('"','""')+'"'};
+const t=[["BL","업체","PO","ETD","ETA","ATA","상태","변동사항","마지막 조회"],...D.rows.map(r=>[r.bl,r.vendor,r.po,etd(r),eta(r),r.ata,label(r)[0],(r.history||[]).map(h=>`${h.at.slice(0,10)} ${line(h)}`).join(" / "),r.checked])].map(x=>x.map(cell).join(",")).join("\r\n");
+const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+t],{type:"text/csv"}));a.download="bl_status_"+D.run.slice(0,10)+".csv";a.click()};
+const show=()=>{$("lock").hidden=true;$("app").hidden=false;render()},store=(k,v)=>{try{return v===undefined?localStorage.getItem(k):v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{return null}};
+async function unlock(pw){const r=await fetch("data.enc.json?"+Date.now(),{cache:"no-store"});if(r.status==404)throw Error("아직 조회 데이터가 없습니다. PC에서 첫 조회를 실행해 주세요.");if(!r.ok)throw Error("데이터를 불러오지 못했습니다.");
+const x=await r.json(),b=s=>Uint8Array.from(atob(s),c=>c.charCodeAt()),k0=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);
+const k=await crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt:b(x.salt),iterations:x.rounds},k0,{name:"AES-GCM",length:256},false,["decrypt"]);
+let p;try{p=await crypto.subtle.decrypt({name:"AES-GCM",iv:b(x.iv)},k,b(x.data))}catch{store("bl-pw",null);throw Error("비밀번호가 맞지 않습니다.")}D=JSON.parse(new TextDecoder().decode(p));show()}
+const fail=e=>{$("msg").textContent=navigator.onLine?e.message:"인터넷 연결을 확인해 주세요.";$("lock").hidden=false};
+$("lock").onsubmit=async e=>{e.preventDefault();$("open").disabled=true;$("open").textContent="여는 중…";try{const pw=$("pw").value.trim();await unlock(pw);if($("keep").checked)store("bl-pw",pw)}catch(x){fail(x)}$("open").disabled=false;$("open").textContent="열기"};
+function sample(){const d=n=>new Date(Date.parse(today)+n*864e5).toISOString().slice(0,10),run=today+" 08:30",o=d(-7)+" 08:30",R=(bl,v,a,b,c,h,x)=>({bl,vendor:v,po:"PO-"+bl.slice(-3),pol:"예시 선적항",pod:"예시 도착항",vessel:"SAMPLE VESSEL 001E",boxes:2,landed:c?2:0,etd:a,eta:b,ata:c,history:h,checked:run,events:c?[{date:c,place:"예시 도착항",text:"Discharged",box:"DEMO0000001"}]:[],...x});
+D={run,rows:[R("SSDEMO0001","업체 A",d(-20),d(9),null,[{at:o,field:"eta",from:d(2),to:d(5),src:"site"},{at:run,field:"eta",from:d(5),to:d(9),src:"site"}]),R("SSDEMO0002","업체 A",d(-34),d(-3),d(-2),[{at:run,field:"ata",from:null,to:d(-2)}]),R("SSDEMO0003","업체 B",d(-12),d(14),null,[{at:run,field:"eta",from:d(16),to:d(14),src:"site"}],{pot:"예시 환적항"}),R("SSDEMO0004","업체 B",d(4),d(33),null,[]),R("SSDEMO0005","업체 A",d(-31),d(-1),null,[]),R("SSDEMO0006","업체 C",d(-8),d(21),null,[],{error:"조회 결과 없음"})]};show()}
+if(demo)sample();else{const p=store("bl-pw");p?unlock(p).catch(fail):$("lock").hidden=false}
+</script></body></html>

@@ -39,6 +39,19 @@ t.test("연결되지 않는 품목은 따로 알린다", () => {
   eq(r.unmatched.map(x => x.problem), ["재고표에 없는 품목", "수량 없음"]);
   eq(r.items[0].got[0].ready, "2027-01-07");
 });
+t.test("예정일이 지난 미확인 입고는 들어온 것으로 세되 따로 알린다", () => {
+  const r = run({ stock: [S({ date: "2026-12-28" })], lines: [L({ eta: "2026-12-28" })] }, [], { delay: 7 });
+  eq([r.assumed.length, r.items[0].line[0].bal], [1, 100]);
+});
+t.test("일자별 표에 잡힌 입고, 월별 사용량, 소요일 지정, 출항 확정만", () => {
+  const p = L({ eta: "2027-01-02", plan: "2027-01-05" });
+  eq(run({ lines: [p] }, [], { lead: 0 }).items[0].got[0].ready, "2027-01-05");
+  eq(run({ lines: [L({ eta: "2027-01-06" })] }, [], { lead: 0 }).items[0].got[0].ready, "2027-01-06");
+  eq(at(run({ stock: [S({ month: { "2027-01": 20 } })] }), "2027-01-05"), 80);
+  const s = run({ lines: [L({ etd: "2027-01-01" }), L({ bl: "", po: "B" }), L({ bl: "SS2", etd: "2027-01-09" })] }, [], { sailed: true });
+  eq(s.items[0].got.length, 1);
+  eq(run({ lines: [L({ bl: "", po: "B" })] }).items[0].got[0].ready, "2027-01-08");
+});
 t.test("합계에서 한 품목의 부족이 가려지지 않는다", () => {
   const r = run({ stock: [S({ qty: 0, use: 10 }), S({ item: "P2", qty: 1000, use: 0 })] }), g = group(r.items, "vendor");
   eq([g.length, g[0].state, g[0].line.at(-1).bal], [1, "short", 1000]);

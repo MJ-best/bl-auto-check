@@ -1,4 +1,4 @@
-"""private/재고*.xlsx와 선적 엑셀의 BL별 수량을 읽어 재고 예측용 자료로 정리한다.
+"""private/ 안에서 이름에 '재고'가 들어간 엑셀과 선적 엑셀의 BL별 수량을 읽어 재고 예측용 자료로 정리한다.
 
 python -m bltrack.inventory 파일명  → 입력 양식 만들기
 """
@@ -29,7 +29,7 @@ def nfc(v):
 
 def is_book(path):
     """맥은 한글 파일명을 풀어서(NFD) 저장하므로 맞춰서 비교한다."""
-    return nfc(path.name).startswith("재고")
+    return "재고" in nfc(path.name)
 
 
 def number(v):
@@ -93,14 +93,17 @@ def load(private: Path):
     mine = [p for p in books if is_book(p)]
     if not mine:
         return None
-    if len(mine) > 1:
-        raise ValueError("private 폴더에 재고 엑셀이 여러 개 있습니다. 하나만 남겨 주세요.")
-    wb = openpyxl.load_workbook(mine[0], data_only=True)
+    book = max(mine, key=lambda p: p.stat().st_mtime)
+    bad = [f"재고 엑셀이 {len(mine)}개라 가장 최근에 저장한 {nfc(book.name)}만 사용"] if len(mine) > 1 else []
+    wb = openpyxl.load_workbook(book, data_only=True)
+    from . import stockform
+    if stockform.find(wb):
+        r = stockform.read(openpyxl.load_workbook(book), wb)
+        return {**r, "bad": bad + r["bad"]}
     ws = {nfc(s.title).replace(" ", ""): s for s in wb.worksheets}
     if "현재고" not in ws:
         raise ValueError("재고 엑셀에 '현재고' 시트가 없습니다.")
     table = lambda n: _table(ws[n], SHEETS[n]) if n in ws else ()
-    bad = []
     who = lambda r: {k: nfc(r.get(k)) for k in ("site", "vendor", "item")}
 
     stock, keys = [], set()

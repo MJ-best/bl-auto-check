@@ -1,49 +1,52 @@
 // '재고 예측' 화면. 계산은 forecast.js가 한다.
 const Inv = (() => {
-  let inv, rows = [], R, G = [], opt = { by: "item", site: "", days: 60, delay: 0 }, openKeys = new Set();
-  const fmt = n => Math.round(n).toLocaleString("ko-KR"), md = d => d ? `${+d.slice(5, 7)}/${+d.slice(8)}` : "-";
+  let inv, rows = [], R, G = [], opt = { by: "item", site: "", days: 60, delay: 0, lead: "", sailed: "" }, openKeys = new Set();
+  const fmt = n => (Math.abs(n) < 1000 ? Math.round(n * 10) / 10 : Math.round(n)).toLocaleString("ko-KR"), md = d => d ? `${+d.slice(5, 7)}/${+d.slice(8)}` : "-";
   const WD = "일월화수목금토", wd = d => WD[new Date(d).getUTCDay()], left = d => gap(today, d);
   const TAG = { short: ["소진 예상", "late"], low: ["안전재고 미달", "warn"], ok: ["여유", "early"] };
   const when = d => left(d) <= 0 ? "오늘" : `${left(d)}일 후`;
 
   function calc() {
-    R = FC.forecast(inv, rows, { today, days: opt.days, delay: opt.delay });
+    R = FC.forecast(inv, rows, { today, days: opt.days, delay: opt.delay, lead: opt.lead === "" ? null : +opt.lead, sailed: !!opt.sailed });
     G = FC.group(R.items.filter(x => !opt.site || x.site == opt.site), opt.by);
     const o = { short: 0, low: 1, ok: 2 };
     G.sort((a, b) => o[a.state] - o[b.state] || (a.short || a.low || "9").localeCompare(b.short || b.low || "9") || a.name.localeCompare(b.name, "ko"));
   }
   function render() {
     if (!inv) { $("vInv").innerHTML = `<div class="panel empty"><b>아직 재고 자료가 없습니다</b><p class="sub" style="margin-top:8px">조회용 PC의 private 폴더에 <b>재고.xlsx</b>를 넣으면 10분 안에 표시됩니다.</p></div>`; return; }
+    // 규격 구분이 없는 자료면 공급사별로 본다
+    const specs = new Set(inv.stock.map(s => FC.norm(s.item))).size > 1; if (!specs && opt.by == "item") opt.by = "vendor";
     calc();
     const n = s => R.items.filter(x => (!opt.site || x.site == opt.site) && x.state == s).length;
     const sites = [...new Set(inv.stock.map(s => s.site))].filter(Boolean), base = inv.stock.map(s => s.date).sort()[0], age = gap(base, today);
     const late = R.items.flatMap(x => x.got).filter(a => a.late), lateBl = new Set(late.map(a => a.bl)).size;
     const notes = [age > 3 && `현재고 기준일이 ${age}일 전(${md(base)})인 품목이 있습니다. 그 뒤는 사용량으로 추정했습니다.`,
-      lateBl && `ETA가 지났는데 도착 기록이 없는 BL ${lateBl}건은 오늘 도착하는 것으로 계산했습니다.`].filter(Boolean);
+      lateBl && `ETA가 지났는데 도착 기록이 없는 BL ${lateBl}건은 오늘 도착하는 것으로 계산했습니다.`,
+      R.assumed.length && `기준일 이후 예정일이 지난 ${R.assumed.length}건(${fmt(R.assumed.reduce((a, x) => a + x.qty, 0))} ${inv.stock[0].unit})은 입고된 것으로 계산했습니다. 아래에서 확인해 주세요.`].filter(Boolean);
     const sel = (id, label, v, o) => `<label>${label}<select data-o="${id}">${o.map(([k, t]) => `<option value="${esc(k)}"${String(k) == String(v) ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
     $("vInv").innerHTML = `${notes.length ? `<p class="note">${notes.join(" ")}</p>` : ""}
-<div class="flt">${sel("by", "묶어 보기", opt.by, [["item", "품목·규격"], ["vendor", "공급사"], ["site", "입고지"]])}${sel("site", "입고지", opt.site, [["", "전체"], ...sites.map(s => [s, s])])}${sel("days", "기간", opt.days, [[30, "30일"], [60, "60일"], [90, "90일"]])}${sel("delay", "도착 지연 가정", opt.delay, [[0, "없음"], [3, "3일"], [7, "7일"], [14, "14일"]])}</div>
+<div class="flt">${sel("by", "묶어 보기", opt.by, [...(specs ? [["item", "품목·규격"]] : []), ["all", "전체 합계"], ["vendor", "공급사"], ["site", "입고지"]])}${sel("site", "입고지", opt.site, [["", "전체"], ...sites.map(s => [s, s])])}${sel("days", "기간", opt.days, [[30, "30일"], [60, "60일"], [90, "90일"]])}${sel("delay", "도착 지연 가정", opt.delay, [[0, "없음"], [3, "3일"], [7, "7일"], [14, "14일"]])}${sel("lead", "도착 후 입고까지", opt.lead, [["", `기본 (${inv.lead[""] ?? 3}일)`], [0, "당일"], [1, "1일"], [2, "2일"], [3, "3일"]])}${sel("sailed", "입고 범위", opt.sailed, [["", "출항 예정 포함"], ["1", "출항 확정만"]])}</div>
 <div class="kpi"><div><b>${n("short")}</b>소진 예상 품목</div><div><b>${n("low")}</b>안전재고 미달</div><div><b>${n("ok")}</b>여유</div></div>
 <div class="panel">${G.map(card).join("") || '<p class="empty">해당하는 품목이 없습니다.</p>'}</div>
 ${miss()}
-<p class="sub" style="margin-top:12px">예측재고 = 전일 재고 + 입고 − 사용량. BL이 나오지 않은 발주는 입고예정 시트에 적은 것만 반영합니다.</p>`;
+<p class="sub" style="margin-top:12px">예측재고 = 전일 재고 + 입고 − 사용량. 엑셀에 적지 않은 발주는 반영되지 않습니다.</p>`;
     $("vInv").querySelectorAll("details[data-k][open]").forEach(draw);
   }
   function card(g) {
     const [t, c] = TAG[g.state], now = g.line[0], next = g.got[0];
     return `<details data-k="${esc(g.key)}"${openKeys.has(g.key) ? " open" : ""}><summary><div><div class="top"><span class="bl">${esc(g.name)}</span><span class="tag ${c}">${t}</span></div><p class="sub">${esc(g.sub.filter(Boolean).join(" · "))}</p></div>
-<div class="dates"><div><span>오늘 재고</span>${now ? fmt(now.bal) : "-"} ${esc(g.unit)}</div><div><span>${g.short ? "소진 예상일" : g.low ? "안전재고 미달일" : "가장 적은 날"}</span>${g.short || g.low ? `${md(g.short || g.low)} <em>${when(g.short || g.low)}</em>` : g.min ? `${md(g.min.date)} <em>${fmt(g.min.bal)}</em>` : "-"}</div><div><span>다음 입고</span>${next ? `${md(next.ready)} <em>+${fmt(next.qty)}</em>` : "없음"}</div></div></summary><div class="more"></div></details>`;
+<div class="dates"><div><span>오늘 재고</span>${now ? fmt(now.bal) : "-"} ${esc(g.unit)}</div><div><span>${g.short ? "소진 예상일" : g.low ? "안전재고 미달일" : "가장 적은 날"}</span>${g.short || g.low ? `${md(g.short || g.low)} <em>${when(g.short || g.low)}</em>` : g.min ? `${md(g.min.date)} <em>${fmt(g.min.bal)}</em>` : "-"}</div><div><span>다음 입고</span>${next ? `${md(next.ready)} <em>+${fmt(g.got.reduce((t, a) => t + (a.ready == next.ready ? a.qty : 0), 0))}</em>` : "없음"}</div></div></summary><div class="more"></div></details>`;
   }
   function miss() {
-    const a = R.unmatched, b = inv.bad || []; if (!a.length && !b.length) return "";
-    return `<h2>확인이 필요한 자료</h2><div class="panel"><details><summary><b>예측에서 빠졌거나 확인할 항목 ${a.length + b.length}건</b></summary><div class="more"><ul>${a.map(x => `<li>${esc(x.bl || "BL 없음")} · ${esc([x.site, x.vendor, x.item].filter(Boolean).join(" / ") || "품목 미기재")} · ${x.qty == null ? "" : fmt(x.qty) + " · "}${esc(x.problem)}</li>`).join("")}${b.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div></details></div>`;
+    const a = [...R.unmatched, ...R.assumed.map(x => ({ ...x, problem: `${md(x.ready)} 입고로 계산, 실제 입고 미확인` }))], b = inv.bad || []; if (!a.length && !b.length) return "";
+    return `<h2>확인이 필요한 자료</h2><div class="panel"><details><summary><b>예측에서 빠졌거나 확인할 항목 ${a.length + b.length}건</b></summary><div class="more"><ul>${a.map(x => `<li>${esc(x.bl || "BL 없음")} · ${esc([x.po && "PO " + x.po, x.site, x.vendor, x.item].filter(Boolean).join(" / ") || "품목 미기재")} · ${x.qty == null ? "" : fmt(x.qty) + " · "}${esc(x.problem)}</li>`).join("")}${b.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div></details></div>`;
   }
   function draw(el) {
     const g = G.find(x => x.key == el.dataset.k), box = el.querySelector(".more"); if (!g || !g.line.length) return;
-    const single = g.parts.length == 1 && opt.by == "item", lack = (single && g.low ? `<p>${md(g.low)}에 안전재고 아래로 내려갑니다.</p>` : "") + (single && g.min.bal < 0 ? `<p>${md(g.min.date)}에 최대 <b>${fmt(-g.min.bal)} ${esc(g.unit)}</b> 부족합니다.</p>` : "");
+    const single = g.parts.length == 1, lack = (single && g.low ? `<p>${md(g.low)}에 안전재고 아래로 내려갑니다.</p>` : "") + (single && g.min.bal < 0 ? `<p>${md(g.min.date)}에 최대 <b>${fmt(-g.min.bal)} ${esc(g.unit)}</b> 부족합니다.</p>` : "");
     box.innerHTML = `${lack}<div class="chart" tabindex="0" role="group" aria-label="${esc(g.name)} 일일 예측재고 그래프. 좌우 화살표로 날짜를 옮깁니다."></div>
-${single ? "" : `<b>품목별</b><ul>${g.parts.map(p => `<li>${esc([p.item, opt.by == "vendor" ? p.site : p.vendor].filter(Boolean).join(" · "))}: ${TAG[p.state][0]}${p.short || p.low ? ` (${md(p.short || p.low)})` : ""}</li>`).join("")}</ul>`}
-<b>입고 예정</b>${g.got.length ? `<div class="tw"><table><thead><tr><th>사용 가능일</th><th>BL</th>${single ? "" : "<th>품목</th>"}<th>근거</th><th class="n">수량</th></tr></thead><tbody>${g.got.map(a => `<tr><td>${md(a.ready)} (${wd(a.ready)})</td><td>${esc(a.bl || "-")}</td>${single ? "" : `<td>${esc(a.item)}</td>`}<td>${esc(a.bl ? a.src == "엑셀" ? "엑셀 ETA" : a.src : a.src)}${a.port ? " " + md(a.port) : ""}${a.late ? ' <span class="tag warn">도착 미확인</span>' : ""}</td><td class="n">${fmt(a.qty)}</td></tr>`).join("")}</tbody></table></div>` : '<p class="sub">기간 안에 예정된 입고가 없습니다.</p>'}
+${single ? "" : `<b>품목별</b><ul>${g.parts.map(p => `<li>${esc([p.item, opt.by == "vendor" ? p.site : opt.by == "site" ? p.vendor : p.vendor + " " + p.site].filter(Boolean).join(" · "))}: ${TAG[p.state][0]}${p.short || p.low ? ` (${md(p.short || p.low)})` : ""}</li>`).join("")}</ul>`}
+<b>입고 예정</b>${g.got.length ? `<div class="tw"><table><thead><tr><th>사용 가능일</th><th>BL</th>${single ? "" : `<th>${opt.by == "vendor" ? "품목" : "공급사"}</th>`}<th>근거</th><th class="n">수량</th></tr></thead><tbody>${g.got.map(a => `<tr><td>${md(a.ready)} (${wd(a.ready)})</td><td>${esc(a.bl || (a.po ? "BL 없음" : "-"))}${a.po ? `<br><span class="sub">PO ${esc(a.po)}</span>` : ""}</td>${single ? "" : `<td>${esc(opt.by == "vendor" ? a.item : a.vendor)}</td>`}<td>${esc(a.bl || a.po ? a.src == "엑셀" ? "엑셀 ETA" : a.src : a.src)}${a.port ? " " + md(a.port) : ""}${a.late ? ' <span class="tag warn">도착 미확인</span>' : ""}</td><td class="n">${fmt(a.qty)}</td></tr>`).join("")}</tbody></table></div>` : '<p class="sub">기간 안에 예정된 입고가 없습니다.</p>'}
 <details class="day"><summary><b>일자별 표</b></summary><div class="tw"><table><thead><tr><th>날짜</th><th class="n">입고</th><th class="n">사용</th><th class="n">예측재고</th></tr></thead><tbody>${g.line.map(l => `<tr${l.bal < 0 ? ' class="neg"' : ""}><td>${md(l.date)} (${wd(l.date)})</td><td class="n">${l.in ? "+" + fmt(l.in) : "-"}</td><td class="n">${l.use ? fmt(l.use) : "-"}</td><td class="n">${fmt(l.bal)}</td></tr>`).join("")}</tbody></table></div></details>`;
     chart(box.querySelector(".chart"), g);
   }

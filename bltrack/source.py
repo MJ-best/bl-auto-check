@@ -98,5 +98,6 @@ def add_inventory(rows, inv):
     """재고 엑셀의 입고예정에만 적힌 BL도 조회한다."""
     for l in inv["lines"]:
         if l["bl"] and l["bl"] not in rows:
-            _add(rows, l["bl"], vendor=l["vendor"], item=l["item"], site=l["site"], sheet_eta=l["eta"])
+            _add(rows, l["bl"], vendor=l["vendor"], item=l["item"], site=l["site"], po=l.get("po"),
+                 sheet_etd=l.get("etd"), sheet_eta=l["eta"])
     return rows

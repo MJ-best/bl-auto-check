@@ -119,6 +119,36 @@ class T(unittest.TestCase):
         self.assertEqual((len(got), len(r["stock"]), r["lead"]["가"], r["sat"]), (4, 2, 3, False))
         self.assertTrue(any("현재고 숫자" in b for b in r["bad"]))
 
+    def test_stock_form(self):
+        from datetime import datetime, timedelta
+
+        from bltrack import stockform
+        d = datetime(2026, 12, 22)
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "ST 재고 (업체별)"
+        put = lambda **k: [ws.__setitem__(a, v) for a, v in k.items()]
+        put(B1="출발지 -> 공장1 현황", B4="시작일", C4=d, T4="휴무일", U4=datetime(2027, 1, 1), C5="업체1", G5="업체2",
+            K5="합계", B6="현재고 (톤)", C6=100.5, G6=20, B10="구분", B13="업체1", B14="사용량 - 업체1", D14=9, E14=0,
+            B30="공급업체", C30="PO.No", E30="수량", H30="ETD", AB30="도착 (ETA)", H31="1차", I31="2차", AB31="1차",
+            AC31="2차", AG31="BL번호", AK31="구분", B32="업체1", C32="2026-09A", E32=40, H32="12/13", AB32="12/31",
+            AC32="1/2", AG32="SS0001", C33="2026-10A", E33=30, AB33="12/20", B34="업체2", C34="2021-01", E34=5, AB34="1/1")
+        for i in range(12):
+            ws.cell(11, 3 + i, d + timedelta(i))
+        ws["F13"], ws["G13"] = "=E32+E33", 7
+        u = wb.create_sheet("업체1 ST 일평균 사용량")
+        u["B12"], u["G12"], u["B13"], u["G13"] = "월", "일평균 (톤/근무일)", datetime(2027, 1, 1), 8.04
+        self.assertIsNone(stockform.find(openpyxl.Workbook()))
+        r = stockform.read(wb, wb)
+        a, b = r["lines"]
+        self.assertEqual((a["bl"], a["eta"], a["etd"], a["plan"]), ("SS0001", "2027-01-02", "2026-12-13", "2026-12-25"))
+        self.assertEqual((b["bl"], b["po"], b["eta"], b["plan"]), ("", "2026-10A", "2026-12-20", "2026-12-25"))
+        self.assertEqual([(s["vendor"], s["qty"], s["unit"], s["site"]) for s in r["stock"]],
+                         [("업체1", 100.5, "톤", "공장1"), ("업체2", 20, "톤", "공장1")])
+        self.assertEqual((r["stock"][0]["month"], r["off"][0]["date"]), ({"2027-01": 8.04}, "2027-01-01"))
+        self.assertEqual([(p["date"], p["qty"]) for p in r["plan"]], [("2026-12-23", 9)])
+        self.assertEqual(len(r["bad"]), 2)  # 숫자로 적은 입고, 업체2 사용량 시트 없음
+
     def test_daily_slot(self):
         from datetime import datetime
 

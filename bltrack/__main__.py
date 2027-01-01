@@ -1,5 +1,6 @@
 """python -m bltrack [--bl 번호] [--due] [--limit N] [--no-push]"""
 import argparse
+import hashlib
 import json
 import os
 import random
@@ -11,12 +12,13 @@ from pathlib import Path
 
 from cryptography.exceptions import InvalidTag
 
-from . import samudera, source, store
+from . import inventory, samudera, source, store
 
 ROOT = Path(__file__).resolve().parent.parent
 PRIVATE = Path(os.environ.get("BL_PRIVATE", ROOT / "private"))
 OUT = Path(os.environ.get("BL_OUT", ROOT / "docs" / "data.enc.json"))
 LIST = Path(os.environ.get("BL_LIST", ROOT / "docs" / "bls.enc.json"))
+INV = Path(os.environ.get("BL_INV", ROOT / "docs" / "inv.enc.json"))
 KST = timezone(timedelta(hours=9))
 
 
@@ -40,18 +42,38 @@ def git(*a):
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
-def publish():
-    git("add", "docs/data.enc.json")
-    for step in (("commit", "-m", "데이터 갱신", "--", "docs/data.enc.json"), ("pull", "--rebase", "--autostash"), ("push",)):
+def publish(name="docs/data.enc.json"):
+    git("add", name)
+    for step in (("commit", "-m", "데이터 갱신", "--", name), ("pull", "--rebase", "--autostash"), ("push",)):
         r = git(*step)
         if r.returncode:
-            raise SystemExit(f"조회는 저장됐지만 GitHub 업로드에 실패했습니다: {r.stderr.strip() or r.stdout.strip()}")
+            raise SystemExit(f"결과는 저장됐지만 GitHub 업로드에 실패했습니다: {r.stderr.strip() or r.stdout.strip()}")
+
+
+def last_slot(now):
+    """가장 최근의 오전 7시. 이 시각 이후 조회한 BL은 오늘 몫을 마친 것이다."""
+    t = now.replace(hour=7, minute=0)
+    return (t if now >= t else t - timedelta(days=1)).strftime("%Y-%m-%d %H:%M")
+
+
+def sync_inventory(inv, password, push):
+    """재고 자료가 바뀌었을 때만 암호화해 올린다."""
+    mark = PRIVATE / "inventory.hash"
+    now = hashlib.sha256((password + json.dumps(inv, ensure_ascii=False, sort_keys=True)).encode()).hexdigest()
+    if INV.exists() and mark.exists() and mark.read_text("utf-8") == now:
+        return
+    at = datetime.now(KST).strftime("%Y-%m-%d %H:%M")
+    INV.write_text(json.dumps(store.encrypt({"at": at, **inv}, password)), "utf-8")
+    if push:
+        publish("docs/inv.enc.json")
+        mark.write_text(now, "utf-8")
+    print(f"[{at}] 재고 {len(inv['stock'])}개 품목 반영" + (f", 확인 필요 {len(inv['bad'])}건" if inv["bad"] else ""))
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--bl", help="한 건만 시험 조회하고 저장하지 않음")
-    ap.add_argument("--due", action="store_true", help="새 BL, 6일 지난 BL, 하루 지난 실패 건만 조회 (자동 실행용)")
+    ap.add_argument("--due", action="store_true", help="새 BL과 오늘(오전 7시 이후) 아직 조회하지 않은 BL만 조회 (자동 실행용)")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--no-push", action="store_true")
     a = ap.parse_args()
@@ -79,6 +101,13 @@ def main():
                 source.add_web(rows, store.decrypt(json.loads(LIST.read_text("utf-8")), password))
             except InvalidTag:
                 raise SystemExit("대시보드에서 쓴 비밀번호가 이 PC의 private/password.txt와 다릅니다.")
+        try:  # 재고 엑셀에 문제가 있어도 BL 조회는 계속한다
+            inv = inventory.load(PRIVATE)
+            if inv:
+                source.add_inventory(rows, inv)
+                sync_inventory(inv, password, not a.no_push)
+        except (Exception, SystemExit) as e:
+            print("재고 자료를 반영하지 못했습니다:", e)
         if not rows:
             if not a.due:
                 print("조회할 BL이 없습니다. 대시보드에서 BL을 추가해 주세요.")
@@ -87,8 +116,8 @@ def main():
 
     now = datetime.now(KST).strftime("%Y-%m-%d %H:%M")
     out, blocked, n_err, asked = {}, None, 0, 0
-    ago = lambda **k: (datetime.now(KST) - timedelta(**k)).strftime("%Y-%m-%d %H:%M")
-    fresh, retry = ago(days=6), ago(hours=20)
+    slot = last_slot(datetime.now(KST))
+    retry = (datetime.now(KST) - timedelta(hours=20)).strftime("%Y-%m-%d %H:%M")
     stop_file = PRIVATE / "blocked.txt"  # 차단되면 20시간 동안 자동 조회를 쉰다
     if a.due and stop_file.exists() and stop_file.read_text("utf-8") > retry:
         return
@@ -96,7 +125,7 @@ def main():
     def skip(bl):
         old = state.get(bl) or {}
         done = old.get("ata") and old.get("boxes") and old.get("landed") == old["boxes"]
-        recent = a.due and (old.get("tried") or "") > (retry if old.get("error") else fresh)
+        recent = a.due and (old.get("tried") or "") >= slot
         return bool(not a.bl and (done or recent))
 
     if all(skip(b) for b in targets) and a.due:

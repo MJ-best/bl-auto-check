@@ -5,7 +5,7 @@ from pathlib import Path
 
 import openpyxl
 
-from bltrack import samudera, source, store
+from bltrack import inventory, samudera, source, store
 
 H = {"portOfLoad": "ALPHA", "portOfLoadCode": "AAAAA", "portOfDischarge": "BUSAN, KOREA",
      "portOfDischargeCode": "KRPUS", "portOfTransshipment": "", "portOfTransshipmentCode": "",
@@ -91,6 +91,40 @@ class T(unittest.TestCase):
             r = source.load(Path(d))
         self.assertEqual(set(r), {"SS001", "SS002"})
         self.assertEqual((r["SS002"]["vendor"], r["SS001"]["site"], r["SS001"]["sheet_etd"]), ("업체1", "가, 나", "2026-12-01"))
+
+    def test_inventory(self):
+        dt = __import__("datetime").datetime
+        ship = openpyxl.Workbook()
+        for n, ws in enumerate((ship.active, ship.create_sheet("다음달"))):
+            ws["B1"] = "가"
+            for i, t in enumerate(["업체명", "품목", "PO", "BL 번호", "발주량", "입고량", "ETA"]):
+                ws.cell(2, 2 + i, t)
+            for c, v in enumerate(["업체1", "P 1", "A", "SS001", 1000, 900, dt(2026, 12, 1)]):
+                ws.cell(3, 2 + c, v)  # 두 시트에 같은 줄 → 한 번만
+        ship.active.append([None, None, "P 2", "B", "MSC7", 500, None, dt(2026, 12, 5)])
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            ship.save(d / "a.xlsx")
+            self.assertIsNone(inventory.load(d))
+            book = d / __import__("unicodedata").normalize("NFD", "재고.xlsx")
+            inventory.template(book, ("가", "나"))
+            wb = openpyxl.load_workbook(book)
+            wb["현재고"].append(["가", "업체1", "P3", "kg", dt(2026, 12, 1), "모름", 1, 1])
+            wb.save(book)
+            r = inventory.load(d)
+            self.assertEqual(set(source.load(d)), {"SS001", "MSC7"})  # 재고 파일은 선적 엑셀로 읽지 않는다
+            self.assertIn("SSEXAMPLE001", source.add_inventory(source.load(d), r))
+        got = [(l["bl"], l["item"], l["qty"]) for l in r["lines"]]
+        self.assertEqual(got[:2], [("SS001", "P 1", 900), ("MSC7", "P 2", 500)])
+        self.assertEqual((len(got), len(r["stock"]), r["lead"]["가"], r["sat"]), (4, 2, 3, False))
+        self.assertTrue(any("현재고 숫자" in b for b in r["bad"]))
+
+    def test_daily_slot(self):
+        from datetime import datetime
+
+        from bltrack.__main__ import last_slot
+        self.assertEqual(last_slot(datetime(2027, 1, 2, 9, 5)), "2027-01-02 07:00")
+        self.assertEqual(last_slot(datetime(2027, 1, 2, 6, 59)), "2027-01-01 07:00")
 
 
 if __name__ == "__main__":

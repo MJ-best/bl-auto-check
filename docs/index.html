@@ -40,17 +40,26 @@ summary{list-style:none;cursor:pointer;padding:14px}summary::-webkit-details-mar
 dialog{width:min(440px,calc(100vw - 24px));border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:20px}dialog::backdrop{background:#0009}
 dialog form{margin:0;max-width:none}dialog h2{margin:0}dialog input,dialog textarea{width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:11px 14px;height:auto}
 dialog ol{margin:0;padding-left:20px;font-size:.92rem}dialog a{color:var(--sea)}.err{color:var(--late);font-size:.92rem}.row2{display:grid;grid-template-columns:1fr 2fr;gap:8px}.del{color:var(--late)}
+.nav{display:flex;gap:4px;margin-bottom:16px;border-bottom:1px solid var(--line)}.nav button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--sub);font-weight:600}.nav [aria-pressed=true]{color:var(--ink);border-color:var(--sea)}
+.flt{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px}.flt label{font-size:.82rem;color:var(--sub)}select{display:block;width:100%;min-height:44px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:0 10px}
+.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}.kpi div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.82rem;color:var(--sub)}.kpi b{display:block;font-size:1.5rem;line-height:1.2;color:var(--ink)}
+.dates em{font-style:normal;color:var(--sub);font-size:.85rem;white-space:nowrap}.chart{position:relative;margin:4px 0 14px;touch-action:pan-y}.chart svg{display:block}.chart text{fill:var(--sub);font-size:11px}.halo{paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.tip{position:absolute;top:0;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:.82rem;white-space:nowrap;box-shadow:0 2px 8px #0003}
+.tw{overflow-x:auto;margin:4px 0 12px}table{border-collapse:collapse;width:100%;font-size:.88rem}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--sub);font-weight:600}.n{text-align:right}.neg td:last-child{color:var(--late);font-weight:700}.day>summary{display:block;padding:12px 0}
+@media(max-width:480px){table{font-size:.8rem}th,td{padding:7px 4px}}
+@media(min-width:760px){.flt{grid-template-columns:repeat(4,1fr)}}
 </style></head><body><main>
 <form id="lock" hidden><h1>선적 현황</h1><p class="sub" id="msg">비밀번호를 입력하면 이 기기에서 풀어서 보여줍니다.</p>
 <label>비밀번호<input type="password" id="pw" autocomplete="current-password" required></label>
 <label class="sub"><input type="checkbox" id="keep"> 이 기기에 저장 (본인 휴대폰에서만)</label>
 <button class="primary" id="open">열기</button><a class="sub" href="?demo=1">예시 화면 보기</a></form>
 <div id="app" hidden><header><div><h1>선적 현황</h1><p class="sub" id="run"></p></div><div class="act"><button id="csv">CSV</button><button class="primary" id="add">BL 추가</button></div></header>
-<p class="note" id="note" hidden></p><div class="tabs" id="tabs"></div>
+<nav class="nav" id="nav"><button data-v="track" aria-pressed="true">선적 현황</button><button data-v="inv" aria-pressed="false">재고 예측</button></nav>
+<div id="vInv" hidden></div><div id="vTrack"><p class="note" id="note" hidden></p><div class="tabs" id="tabs"></div>
 <input type="search" id="q" placeholder="BL, 업체, PO, 선박 검색" aria-label="검색">
 <section id="chg"><h2>최근 7일 변동</h2><ul class="panel chg" id="chgs"></ul></section>
 <h2 id="lt">전체 목록</h2><div class="panel" id="list"></div>
-<p class="sub" style="margin-top:12px">ATA는 도착항에서 컨테이너가 처음 양하된 날짜입니다.</p></div>
+<p class="sub" style="margin-top:12px">ATA는 도착항에서 컨테이너가 처음 양하된 날짜입니다.</p></div></div>
 </main>
 <dialog id="dAdd"><form id="fAdd"><h2>BL 추가</h2>
 <label>BL 번호 (여러 개는 줄바꿈)<textarea id="nbl" rows="4" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="SSL…" required></textarea></label>
@@ -59,7 +68,7 @@ dialog ol{margin:0;padding-left:20px;font-size:.92rem}dialog a{color:var(--sea)}
 <dialog id="dTok"><form id="fTok"><h2>이 휴대폰을 저장소에 연결</h2><p class="sub">처음 한 번만 필요합니다. 이 저장소만 수정할 수 있는 GitHub 토큰을 만들어 붙여넣으세요.</p>
 <ol><li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub 토큰 만들기</a>를 엽니다.</li><li>Repository access: <b>Only select repositories</b> → <b>bl-auto-check</b></li><li>Permissions: <b>Contents</b> → <b>Read and write</b></li><li>만들어진 토큰을 아래에 붙여넣습니다.</li></ol>
 <label>토큰<input type="password" id="tok" autocomplete="off" placeholder="github_pat_…" required></label><p class="err" id="eTok" role="alert" hidden></p>
-<div class="row2"><button type="button" data-close>취소</button><button class="primary" id="bTok">연결</button></div></form></dialog><script>
+<div class="row2"><button type="button" data-close>취소</button><button class="primary" id="bTok">연결</button></div></form></dialog><script src="forecast.js"></script><script>
 const $=i=>document.getElementById(i),esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt()+";");
 const demo=new URLSearchParams(location.search).has("demo");let D,PW,L={rows:{}},tab="all";
 const today=new Date(Date.now()+9*36e5).toISOString().slice(0,10);
@@ -73,7 +82,7 @@ const recent=()=>D.rows.flatMap(r=>(r.history||[]).filter(h=>gap(h.at.slice(0,10
 function render(){const q=$("q").value.trim().toLowerCase(),changed=new Set(recent().map(x=>x.r.bl));
 const f={all:()=>1,go:r=>st(r)!="done",chg:r=>changed.has(r.bl),done:r=>st(r)=="done"},names={all:"전체",go:"운송·예정",chg:"변동",done:"도착"};
 $("tabs").innerHTML=Object.keys(f).map(k=>`<button data-k="${k}" aria-pressed="${k==tab}"><b>${D.rows.filter(f[k]).length}</b>${names[k]}</button>`).join("");
-$("run").textContent=(demo?"예시 데이터 · ":"")+(D.run?"마지막 조회 "+D.run:"아직 조회 전");
+head();
 const bad=D.rows.filter(r=>r.error).length,old=D.run?gap(D.run.slice(0,10),today):0,wait=D.rows.filter(r=>r.pending),stuck=wait.some(r=>Date.now()-Date.parse(r.at)>36e5);
 const n=[D.blocked&&"조회가 중단됐습니다: "+D.blocked,bad&&`${bad}건은 조회에 실패해 이전 값을 보여줍니다.`,old>8&&`${old}일째 갱신되지 않았습니다. PC를 확인해 주세요.`,wait.length&&(stuck?`${wait.length}건이 1시간 넘게 대기 중입니다. 조회용 PC가 켜져 있는지 확인해 주세요.`:`${wait.length}건 조회 대기 중. PC가 켜져 있으면 보통 10~15분 안에 표시됩니다.`)].filter(Boolean);
 $("note").hidden=!n.length;$("note").textContent=n.join(" ");
@@ -85,9 +94,12 @@ $("list").innerHTML=rows.map(r=>{const[t,c]=label(r),H=r.history||[],prev=k=>{co
 const info=[["업체",r.vendor],["입고처",r.site],["품목",r.item],["PO",r.po],["구간",[r.pol,r.pot,r.pod].filter(Boolean).join(" → ")],["선박",r.vessel],["컨테이너",r.boxes?`${r.boxes}개 중 ${r.landed}개 양하`:""],["마지막 조회",r.checked],["오류",r.error],["확인",(r.warnings||[]).join(", ")]].filter(x=>x[1]);
 return`<details><summary><div><div class="top"><span class="bl">${esc(r.bl)}</span><span class="tag ${c}">${t}</span></div><p class="sub">${esc([r.vendor,r.pod].filter(Boolean).join(" · "))}</p></div><div class="dates"><div><span>ETD</span>${day(etd(r))}${prev("etd")}${src("etd")}</div><div><span>ETA</span>${day(eta(r))}${prev("eta")}${src("eta")}</div><div><span>ATA</span>${r.ata?day(r.ata):"-"}</div></div></summary><div class="more"><dl>${info.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>${H.length?`<b>변동 이력</b><ul>${[...H].reverse().map(h=>`<li>${esc(h.at.slice(0,10))} · ${line(h)} (${delta(h)[0]}${h.src=="sheet"?", 엑셀 대비":""})</li>`).join("")}</ul>`:""}${(r.events||[]).length?`<b>이동 기록</b><ul>${[...r.events].reverse().map(e=>`<li>${day(e.date)} · ${esc(e.place)} · ${esc(e.text||e.code)} <span class="sub">${esc(e.box)}</span></li>`).join("")}</ul>`:""}${L.rows[r.bl]?`<button class="del" data-del="${esc(r.bl)}">목록에서 삭제</button>`:""}</div></details>`}).join("")||`<p class="empty">${D.rows.length?"해당하는 선적이 없습니다.":"BL 추가를 눌러 첫 BL을 등록하세요."}</p>`}
 $("tabs").onclick=e=>{const b=e.target.closest("button");if(b){tab=b.dataset.k;render()}};$("q").oninput=()=>render();
-$("csv").onclick=()=>{const cell=v=>{v=String(v??"");if(/^[=+\-@]/.test(v))v="'"+v;return'"'+v.replaceAll('"','""')+'"'};
-const t=[["BL","업체","PO","ETD","ETA","ATA","상태","변동사항","마지막 조회"],...D.rows.map(r=>[r.bl,r.vendor,r.po,etd(r),eta(r),r.ata,label(r)[0],(r.history||[]).map(h=>`${h.at.slice(0,10)} ${line(h)}`).join(" / "),r.checked])].map(x=>x.map(cell).join(",")).join("\r\n");
-const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+t],{type:"text/csv"}));a.download="bl_status_"+(D.run||today).slice(0,10)+".csv";a.click()};
+$("csv").onclick=()=>{const cell=v=>{v=String(v??"");if(/^[=+\-@]/.test(v)&&!/^-?[\d.]+$/.test(v))v="'"+v;return'"'+v.replaceAll('"','""')+'"'};
+const out=V=="inv"?Inv.csv():[["BL","업체","PO","ETD","ETA","ATA","상태","변동사항","마지막 조회"],...D.rows.map(r=>[r.bl,r.vendor,r.po,etd(r),eta(r),r.ata,label(r)[0],(r.history||[]).map(h=>`${h.at.slice(0,10)} ${line(h)}`).join(" / "),r.checked])],t=out.map(x=>x.map(cell).join(",")).join("\r\n");
+const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+t],{type:"text/csv"}));a.download=(V=="inv"?"stock_forecast_":"bl_status_")+(D.run||today).slice(0,10)+".csv";a.click()};
+let V="track";function head(){const a=V=="inv"&&Inv.at();$("run").textContent=(demo?"예시 데이터 · ":"")+(V=="inv"?(a?"재고 자료 "+a+" · ":"")+(D.run?"BL 조회 "+D.run:"BL 조회 전"):D.run?"마지막 조회 "+D.run:"아직 조회 전")}
+function view(v){V=v;$("vInv").hidden=v!="inv";$("vTrack").hidden=v=="inv";$("add").hidden=v=="inv";document.querySelectorAll("#nav button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v==v));history.replaceState(null,"",v=="inv"?"#stock":location.pathname+location.search);if(D){head();if(v=="inv"){Inv.set(undefined,D.rows);Inv.render()}}}
+$("nav").onclick=e=>{const b=e.target.closest("button");if(b)view(b.dataset.v)};
 const show=()=>{$("lock").hidden=true;$("app").hidden=false;render()},store=(k,v)=>{try{return v===undefined?localStorage.getItem(k):v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{return null}};
 const REPO="https://api.github.com/repos/MJ-best/bl-auto-check/contents/docs/bls.enc.json",b64=u=>{let s="";for(const c of u)s+=String.fromCharCode(c);return btoa(s)},un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt());
 async function key(pw,salt,rounds,use){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);return crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt,iterations:rounds},k,{name:"AES-GCM",length:256},false,[use])}
@@ -97,9 +109,9 @@ async function page(f){const r=await fetch(f+"?"+Date.now(),{cache:"no-store"});
 const TK=()=>store("bl-token"),hdr=t=>({Accept:"application/vnd.github+json",...(t&&{Authorization:"Bearer "+t})});
 // 목록은 GitHub에서 바로 읽는다 (Pages는 반영이 1~2분 늦다)
 async function remote(){const r=await fetch(REPO+"?ref=main&t="+Date.now(),{headers:hdr(TK()),cache:"no-store"});if(r.status==404)return{};if(r.status==401)throw Object.assign(Error("토큰이 만료됐거나 잘못됐습니다."),{tok:1});if(!r.ok)throw Error("GitHub에서 목록을 읽지 못했습니다. ("+r.status+")");const j=await r.json();return{sha:j.sha,box:JSON.parse(atob(j.content.replace(/\s/g,"")))}}
-function join(d){const rows=(d.rows||[]).filter(r=>!r.pending&&(!r.web||L.rows[r.bl])),have=new Set(rows.map(r=>r.bl));for(const[bl,r]of Object.entries(L.rows))if(!have.has(bl))rows.push({bl,vendor:r.vendor,at:r.at,pending:true,history:[]});D={...d,rows}}
+function join(d){const rows=(d.rows||[]).filter(r=>!r.pending&&(!r.web||L.rows[r.bl])),have=new Set(rows.map(r=>r.bl));for(const[bl,r]of Object.entries(L.rows))if(!have.has(bl))rows.push({bl,vendor:r.vendor,at:r.at,pending:true,history:[]});D={...d,rows};Inv.set(undefined,rows)}
 async function unlock(pw){const[d,l]=await Promise.all([page("data.enc.json"),remote().then(x=>x.box||null).catch(()=>page("bls.enc.json"))]);
-try{const nd=d?await dec(d,pw):{run:null,rows:[]};L=l?await dec(l,pw):{rows:{}};if(!d&&!l&&pw.length<12)throw Error("PC 설치 때 나온 비밀번호를 입력해 주세요.");PW=pw;join(nd);show()}catch(e){if(e.pw)store("bl-pw",null);throw e}}
+try{const nd=d?await dec(d,pw):{run:null,rows:[]};L=l?await dec(l,pw):{rows:{}};if(!d&&!l&&pw.length<12)throw Error("PC 설치 때 나온 비밀번호를 입력해 주세요.");const iv=await page("inv.enc.json").catch(()=>null);Inv.set(iv?await dec(iv,pw).catch(()=>null):null,[]);PW=pw;join(nd);show();if(V=="inv")view(V)}catch(e){if(e.pw)store("bl-pw",null);throw e}}
 async function save(change){if(demo){change(L.rows);join(D);return render()}
 for(let n=0;;n++){const cur=await remote(),list=cur.box?await dec(cur.box,PW):{rows:{}};change(list.rows);const body={message:"BL 목록 변경",branch:"main",content:btoa(JSON.stringify(await enc(list,PW)))};if(cur.sha)body.sha=cur.sha;
 const r=await fetch(REPO,{method:"PUT",headers:hdr(TK()),body:JSON.stringify(body)});if((r.status==409||r.status==422)&&n<2)continue;if([401,403,404].includes(r.status))throw Object.assign(Error("토큰에 이 저장소의 쓰기 권한이 없습니다. Contents를 Read and write로 해 주세요."),{tok:1});if(!r.ok)throw Error("저장하지 못했습니다. ("+r.status+")");L=list;join(D);return render()}}
@@ -117,5 +129,5 @@ const fail=e=>{$("msg").textContent=navigator.onLine?e.message:"인터넷 연결
 $("lock").onsubmit=async e=>{e.preventDefault();$("open").disabled=true;$("open").textContent="여는 중…";try{const pw=$("pw").value.trim();await unlock(pw);if($("keep").checked)store("bl-pw",pw)}catch(x){fail(x)}$("open").disabled=false;$("open").textContent="열기"};
 function sample(){const d=n=>new Date(Date.parse(today)+n*864e5).toISOString().slice(0,10),run=today+" 08:30",o=d(-7)+" 08:30",R=(bl,v,a,b,c,h,x)=>({bl,vendor:v,po:"PO-"+bl.slice(-3),pol:"예시 선적항",pod:"예시 도착항",vessel:"SAMPLE VESSEL 001E",boxes:2,landed:c?2:0,etd:a,eta:b,ata:c,history:h,checked:run,events:c?[{date:c,place:"예시 도착항",text:"Discharged",box:"DEMO0000001"}]:[],...x});
 D={run,rows:[R("SSDEMO0001","업체 A",d(-20),d(9),null,[{at:o,field:"eta",from:d(2),to:d(5),src:"site"},{at:run,field:"eta",from:d(5),to:d(9),src:"site"}]),R("SSDEMO0002","업체 A",d(-34),d(-3),d(-2),[{at:run,field:"ata",from:null,to:d(-2)}]),R("SSDEMO0003","업체 B",d(-12),d(14),null,[{at:run,field:"eta",from:d(16),to:d(14),src:"site"}],{pot:"예시 환적항"}),R("SSDEMO0004","업체 B",d(4),d(33),null,[]),R("SSDEMO0005","업체 A",d(-31),d(-1),null,[]),R("SSDEMO0006","업체 C",d(-8),d(21),null,[],{error:"조회 결과 없음"})]};show()}
-if(demo)sample();else{const p=store("bl-pw");p?unlock(p).catch(fail):$("lock").hidden=false}
-</script></body></html>
+</script><script src="inventory.js"></script><script>if(demo){sample();Inv.set(sampleInv(),D.rows)}else{const p=store("bl-pw");p?unlock(p).catch(fail):$("lock").hidden=false}
+if(location.hash=="#stock")view("inv")</script></body></html>

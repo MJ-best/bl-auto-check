@@ -26,5 +26,5 @@ cat > "$PLIST" <<P
 P
 launchctl bootout "gui/$UID/com.bl-auto-check" 2>/dev/null || true
 launchctl bootstrap "gui/$UID" "$PLIST"
-echo "설치 완료. 10분마다 새 BL을 확인합니다. 등록된 BL은 주 1회, 실패한 건은 하루 뒤 다시 조회합니다."
+echo "설치 완료. 10분마다 새 BL을 확인합니다. 등록된 BL은 매일 오전 7시 이후 한 번 조회합니다."
 echo "대시보드 비밀번호: $(cat private/password.txt)"
